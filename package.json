@@ -1,0 +1,60 @@
+{
+  "name": "kun-vscode-bridge",
+  "displayName": "DEEPSEEK",
+  "description": "Right sidebar chat for the local Kun runtime used by DeepSeek GUI.",
+  "version": "0.2.0",
+  "publisher": "local-kun",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/deepseek-gui/kun-vscode-bridge"
+  },
+  "engines": { "vscode": "^1.92.0" },
+  "categories": ["AI", "Other"],
+  "activationEvents": [
+    "onView:kunBridge.chatView",
+    "onCommand:kunBridge.refresh",
+    "onCommand:kunBridge.newThread"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        { "id": "deepseek-sidebar", "title": "DEEPSEEK", "icon": "media/kun.svg" }
+      ]
+    },
+    "views": {
+      "deepseek-sidebar": [
+        { "type": "webview", "id": "kunBridge.chatView", "name": "DEEPSEEK" }
+      ]
+    },
+    "commands": [
+      { "command": "kunBridge.refresh", "title": "DEEPSEEK: Refresh" },
+      { "command": "kunBridge.newThread", "title": "DEEPSEEK: New Thread" }
+    ],
+    "configuration": {
+      "title": "DEEPSEEK",
+      "properties": {
+        "kunBridge.baseUrl": { "type": "string", "default": "http://127.0.0.1:8899", "description": "Local Kun runtime base URL." },
+        "kunBridge.runtimeToken": { "type": "string", "default": "", "description": "Bearer token for Kun /v1 requests." },
+        "kunBridge.model": { "type": "string", "default": "deepseek-v4-pro", "description": "Model used for new turns." },
+        "kunBridge.reasoningEffort": { "type": "string", "enum": ["auto", "off", "low", "medium", "high", "max"], "default": "max", "description": "Reasoning effort sent with turns." },
+        "kunBridge.workspacePath": { "type": "string", "default": "", "description": "Workspace path for new Kun threads. Empty uses the first VS Code folder." },
+        "kunBridge.includeArchived": { "type": "boolean", "default": true, "description": "Show archived Kun threads." }
+      }
+    }
+  },
+  "scripts": {
+    "check": "node --check extension.js && node --check lib/config.js && node --check lib/utils.js && node --check lib/kun-client.js && node --check lib/workspace-service.js && node --check media/js/utils.js && node --check media/js/markdown.js && node --check media/js/render.js && node --check media/js/events.js && node --check media/js/main.js",
+    "test": "node --test tests/markdown.test.js && node --test tests/workspace.test.js && node --test tests/sse-reducer.test.js",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  },
+  "files": [
+    "extension.js",
+    "lib/",
+    "media/",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md"
+  ]
+}
