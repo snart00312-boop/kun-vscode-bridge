@@ -18,6 +18,7 @@ var state = {
   plusOpen: false,
   modelOpen: false,
   detailOpen: false,
+  diagnosticsOpen: false,
   draftOpen: false,
   showAllThreads: false,
   includeIdeContext: false,
@@ -25,7 +26,8 @@ var state = {
   goalObjective: '',
   goal: undefined,
   plans: [],
-  pendingFiles: []
+  pendingFiles: [],
+  diagnostics: undefined
 }
 
 var app = document.getElementById('app')
@@ -45,6 +47,7 @@ window.addEventListener('message', function (event) {
     state.currentThread = message.thread
     state.selectedThreadId = message.thread && message.thread.id
     state.detailOpen = true
+    state.diagnosticsOpen = false
     state.error = undefined
   } else if (message.type === 'runtimeEvent') applyRuntimeEvent(message.payload)
   else if (message.type === 'turnStarted') ensureTurn(message.turnId, 'running')
@@ -60,9 +63,16 @@ window.addEventListener('message', function (event) {
     state.goalObjective = String(message.objective || state.goal?.objective || '')
   } else if (message.type === 'planState') {
     state.plans = Array.isArray(message.plans) ? message.plans : []
+  } else if (message.type === 'diagnostics') {
+    state.diagnostics = message.diagnostics || undefined
   } else if (message.type === 'openDraft') {
     openDraft()
-  } else if (message.type === 'error') state.error = message.message
+  } else if (message.type === 'error') {
+    state.error = message.message
+    if (message.error && state.diagnostics) {
+      state.diagnostics.lastError = message.error
+    }
+  }
   render()
 })
 

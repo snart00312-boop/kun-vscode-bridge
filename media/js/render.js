@@ -7,6 +7,11 @@ function render() {
   const thread = state.currentThread
   const turns = Array.isArray(thread && thread.turns) ? thread.turns : []
   const running = turns.some((turn) => turn.status === 'running')
+  if (state.diagnosticsOpen) {
+    app.innerHTML = renderDiagnosticsPage()
+    bindEvents()
+    return
+  }
   if (state.detailOpen && (thread || state.draftOpen)) {
     app.innerHTML = renderDetailPage(thread, turns, running)
     bindEvents()
@@ -41,11 +46,91 @@ function renderDetailPage(thread, turns, running) {
 }
 
 function renderDetailHeader(thread) {
-  return '<header class="detail-head"><button class="back-button" data-action="back" title="' + t('back') + '">&#8249;</button><h2>' + escapeHtml((thread && thread.title) || t('newTask')) + '</h2>' + renderConnectionBadge() + '<div class="detail-actions"><button data-action="refresh" title="' + t('refresh') + '">&#8635;</button><button data-action="settings" title="' + t('settings') + '">&#9881;</button><button data-action="newThread" title="' + t('newTask') + '">&#9998;</button></div></header>'
+  return '<header class="detail-head"><button class="back-button" data-action="back" title="' + t('back') + '">&#8249;</button><h2>' + escapeHtml((thread && thread.title) || t('newTask')) + '</h2>' + renderConnectionBadge() + '<div class="detail-actions"><button data-action="openDiagnostics" title="' + t('diagnostics') + '" aria-label="' + t('diagnostics') + '">i</button><button data-action="refresh" title="' + t('refresh') + '">&#8635;</button><button data-action="settings" title="' + t('settings') + '">&#9881;</button><button data-action="newThread" title="' + t('newTask') + '">&#9998;</button></div></header>'
 }
 
 function renderTaskHeader() {
-  return '<header class="task-head"><h2>' + t('tasks') + '</h2>' + renderConnectionBadge() + '<div class="task-actions"><button data-action="refresh" title="' + t('refresh') + '" aria-label="' + t('refresh') + '">&#8635;</button><button data-action="settings" title="' + t('settings') + '" aria-label="' + t('settings') + '">&#9881;</button><button data-action="newThread" title="' + t('newTask') + '" aria-label="' + t('newTask') + '">&#9998;</button></div></header>'
+  return '<header class="task-head"><h2>' + t('tasks') + '</h2>' + renderConnectionBadge() + '<div class="task-actions"><button data-action="openDiagnostics" title="' + t('diagnostics') + '" aria-label="' + t('diagnostics') + '">i</button><button data-action="refresh" title="' + t('refresh') + '" aria-label="' + t('refresh') + '">&#8635;</button><button data-action="settings" title="' + t('settings') + '" aria-label="' + t('settings') + '">&#9881;</button><button data-action="newThread" title="' + t('newTask') + '" aria-label="' + t('newTask') + '">&#9998;</button></div></header>'
+}
+
+function renderDiagnosticsPage() {
+  const diagnostics = state.diagnostics || {}
+  const runtime = diagnostics.runtime || {}
+  const sse = diagnostics.sse || {}
+  const workspace = diagnostics.workspace || {}
+  const current = diagnostics.current || {}
+  const summary = diagnostics.summary || { status: state.connected ? 'healthy' : 'offline', label: state.connected ? 'Ready' : 'Runtime offline', tone: state.connected ? 'ok' : 'error' }
+  const runtimeError = runtime.error || state.diagnostics?.lastError
+  return [
+    '<section class="shell diagnostics-shell">',
+    '<header class="detail-head diagnostics-head"><button class="back-button" data-action="closeDiagnostics" title="' + t('back') + '">&#8249;</button><h2>' + t('diagnostics') + '</h2>' + renderDiagnosticBadge(summary) + '<div class="detail-actions"><button data-action="refreshDiagnostics" title="' + t('refresh') + '">&#8635;</button><button data-action="settings" title="' + t('settings') + '">&#9881;</button></div></header>',
+    '<section class="diagnostics-panel">',
+    state.error ? '<div class="banner compact">' + escapeHtml(state.error) + '</div>' : '',
+    renderDiagnosticOverview(summary, diagnostics.generatedAt),
+    renderDiagnosticSection(t('runtime'), [
+      ['Base URL', runtime.baseUrl || state.config.baseUrl || ''],
+      ['Connected', runtime.connected ? t('connected') : t('offline'), runtime.connected ? 'ok' : 'error'],
+      ['Threads', runtime.threadCount],
+      ['Token', runtime.hasRuntimeToken ? 'configured' : 'not configured'],
+      ['Last check', diagnosticTime(runtime.checkedAt)],
+      runtimeError ? ['Error', runtimeError.message || runtimeError, 'error'] : undefined,
+      runtimeError && runtimeError.hint ? ['Hint', runtimeError.hint, 'warning'] : undefined
+    ]),
+    renderDiagnosticSection('SSE', [
+      ['State', sse.state || 'idle', sse.connected ? 'ok' : (sse.state === 'idle' ? '' : 'warning')],
+      ['Thread', shortText(sse.threadId || current.threadId || '', 34)],
+      ['Since seq', sse.sinceSeq],
+      ['Updated', diagnosticTime(sse.updatedAt)],
+      sse.error ? ['Error', sse.error.message, 'warning'] : undefined
+    ]),
+    renderDiagnosticSection(t('workspace'), [
+      ['Resolved', shortPath(workspace.resolved || '')],
+      ['Thread workspace', shortPath(workspace.currentThreadWorkspace || '')],
+      ['Plan workspace', shortPath(workspace.planWorkspace || '')],
+      ['Plans', workspace.plans],
+      ['Pending files', workspace.pendingFiles],
+      ['Goal', current.hasGoal ? 'configured' : 'none']
+    ]),
+    renderDiagnosticEvents(diagnostics.events || []),
+    '</section>',
+    '</section>'
+  ].join('')
+}
+
+function renderDiagnosticBadge(summary) {
+  return '<span class="diagnostic-badge ' + escapeAttr(summary.tone || '') + '">' + escapeHtml(summary.label || summary.status || '') + '</span>'
+}
+
+function renderDiagnosticOverview(summary, generatedAt) {
+  return '<div class="diagnostic-overview"><div><span>' + t('status') + '</span><strong>' + escapeHtml(summary.status || '') + '</strong></div><div><span>Snapshot</span><strong>' + escapeHtml(diagnosticTime(generatedAt) || '-') + '</strong></div></div>'
+}
+
+function renderDiagnosticSection(title, rows) {
+  const body = rows.filter(Boolean).map((row) => renderDiagnosticRow(row[0], row[1], row[2])).join('')
+  return '<section class="diagnostic-section"><h3>' + escapeHtml(title) + '</h3><div class="diagnostic-rows">' + body + '</div></section>'
+}
+
+function renderDiagnosticRow(label, value, tone) {
+  const rendered = value === undefined || value === null || value === '' ? '-' : String(value)
+  return '<div class="diagnostic-row ' + escapeAttr(tone || '') + '"><span>' + escapeHtml(label) + '</span><strong title="' + escapeAttr(rendered) + '">' + escapeHtml(rendered) + '</strong></div>'
+}
+
+function renderDiagnosticEvents(events) {
+  const items = events.slice(0, 30).map(renderDiagnosticEvent).join('')
+  return '<section class="diagnostic-section"><h3>' + t('recentEvents') + '</h3><div class="diagnostic-events">' + (items || '<div class="diagnostic-empty">No events yet</div>') + '</div></section>'
+}
+
+function renderDiagnosticEvent(event) {
+  const level = event.level || 'info'
+  const title = [event.source, event.action].filter(Boolean).join(' / ')
+  const meta = [event.category, diagnosticTime(event.ts)].filter(Boolean).join(' - ')
+  const detail = event.hint ? '<p>' + escapeHtml(event.hint) + '</p>' : ''
+  return '<article class="diagnostic-event ' + escapeAttr(level) + '"><div><strong>' + escapeHtml(title || 'event') + '</strong><span>' + escapeHtml(meta) + '</span></div><p>' + escapeHtml(event.message || '') + '</p>' + detail + '</article>'
+}
+
+function diagnosticTime(value) {
+  if (!value) return ''
+  return relativeTime(value)
 }
 
 function renderConnectionBadge() {

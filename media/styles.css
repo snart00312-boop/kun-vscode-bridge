@@ -524,6 +524,184 @@ textarea:focus {
   gap: 8px;
 }
 
+.diagnostics-shell {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.diagnostics-head {
+  border-bottom-color: var(--vscode-panel-border);
+}
+
+.diagnostic-badge {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 20px;
+  padding: 1px 7px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 999px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.diagnostic-badge.ok {
+  border-color: color-mix(in srgb, #2f9e44 44%, var(--vscode-panel-border));
+  color: #2f9e44;
+}
+
+.diagnostic-badge.warning {
+  border-color: color-mix(in srgb, #c99700 48%, var(--vscode-panel-border));
+  color: #c99700;
+}
+
+.diagnostic-badge.error {
+  border-color: color-mix(in srgb, var(--vscode-errorForeground) 55%, var(--vscode-panel-border));
+  color: var(--vscode-errorForeground);
+}
+
+.diagnostics-panel {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 8px 18px;
+}
+
+.diagnostic-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.diagnostic-overview > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--vscode-editorWidget-background) 58%, transparent);
+}
+
+.diagnostic-overview span,
+.diagnostic-row span,
+.diagnostic-event span {
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+}
+
+.diagnostic-overview strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.diagnostic-section {
+  margin: 0 0 14px;
+}
+
+.diagnostic-section h3 {
+  margin: 0 0 6px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.diagnostic-rows {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 7px;
+}
+
+.diagnostic-row {
+  display: grid;
+  grid-template-columns: minmax(78px, 32%) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 8px;
+  background: color-mix(in srgb, var(--vscode-editorWidget-background) 50%, transparent);
+}
+
+.diagnostic-row + .diagnostic-row {
+  border-top: 1px solid color-mix(in srgb, var(--vscode-panel-border) 72%, transparent);
+}
+
+.diagnostic-row strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+}
+
+.diagnostic-row.ok strong { color: #2f9e44; }
+.diagnostic-row.warning strong { color: #c99700; }
+.diagnostic-row.error strong { color: var(--vscode-errorForeground); }
+
+.diagnostic-events {
+  display: grid;
+  gap: 6px;
+}
+
+.diagnostic-event {
+  display: grid;
+  gap: 4px;
+  padding: 7px 8px;
+  border-left: 2px solid var(--vscode-panel-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vscode-editorWidget-background) 56%, transparent);
+}
+
+.diagnostic-event.warning {
+  border-left-color: #c99700;
+}
+
+.diagnostic-event.error {
+  border-left-color: var(--vscode-errorForeground);
+}
+
+.diagnostic-event > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diagnostic-event strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.diagnostic-event p,
+.diagnostic-empty {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.diagnostic-empty {
+  padding: 8px;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 7px;
+}
+
 .conversation-detail {
   min-height: 0;
   overflow: auto;

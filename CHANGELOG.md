@@ -2,10 +2,12 @@
 
 ## 0.2.0 (unreleased)
 
+- **Diagnostics**: Added a sidebar Diagnostics view for runtime reachability, SSE state, workspace/plan scanning, recent events, and classified errors.
+- **Diagnostics**: Redacts token-like diagnostic details before sending them to the webview.
 - **Engineering**: Split monolithic extension.js into lib/ modules: config, utils, kun-client, workspace-service.
 - **Engineering**: Split media/main.js into media/js/ modules: utils, markdown, render, events, main.
-- **Engineering**: Added test suite with 59 unit tests covering Markdown rendering, plan path validation, workspace selection, and SSE event reduction.
-- **Engineering**: Updated package.json with repository, files, and expanded check script.
+- **Engineering**: Added test suite with 69 unit tests covering Markdown rendering, plan path validation, workspace selection, SSE event reduction, and diagnostics.
+- **Engineering**: Updated package.json with repository metadata and expanded check/test scripts.
 
 ## 0.1.3
 

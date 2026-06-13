@@ -7,6 +7,9 @@ function bindEvents() {
   app.querySelectorAll('[data-action="refresh"]').forEach((button) => button.addEventListener('click', () => post('refresh')))
   app.querySelectorAll('[data-action="newThread"]').forEach((button) => button.addEventListener('click', () => post('openDraft')))
   app.querySelectorAll('[data-action="settings"]').forEach((button) => button.addEventListener('click', () => post('openSettings')))
+  app.querySelectorAll('[data-action="openDiagnostics"]').forEach((button) => button.addEventListener('click', () => { state.diagnosticsOpen = true; state.plusOpen = false; state.modelOpen = false; post('requestDiagnostics'); render() }))
+  app.querySelectorAll('[data-action="closeDiagnostics"]').forEach((button) => button.addEventListener('click', () => { state.diagnosticsOpen = false; render() }))
+  app.querySelectorAll('[data-action="refreshDiagnostics"]').forEach((button) => button.addEventListener('click', () => { post('refresh'); post('requestDiagnostics') }))
   app.querySelectorAll('[data-action="interrupt"]').forEach((button) => button.addEventListener('click', () => post('interrupt')))
   app.querySelectorAll('[data-action="toggleAllThreads"]').forEach((button) => button.addEventListener('click', () => { state.showAllThreads = !state.showAllThreads; render() }))
   app.querySelectorAll('[data-action="togglePlus"]').forEach((button) => button.addEventListener('click', () => { state.plusOpen = !state.plusOpen; state.modelOpen = false; render() }))
@@ -82,6 +85,7 @@ function openDraft() {
   state.currentThread = undefined
   state.selectedThreadId = undefined
   state.detailOpen = true
+  state.diagnosticsOpen = false
   state.draftOpen = true
   state.plusOpen = false
   state.modelOpen = false

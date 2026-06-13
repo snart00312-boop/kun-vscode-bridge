@@ -45,16 +45,8 @@
     }
   },
   "scripts": {
-    "check": "node --check extension.js && node --check lib/config.js && node --check lib/utils.js && node --check lib/kun-client.js && node --check lib/workspace-service.js && node --check media/js/utils.js && node --check media/js/markdown.js && node --check media/js/render.js && node --check media/js/events.js && node --check media/js/main.js",
-    "test": "node --test tests/markdown.test.js && node --test tests/workspace.test.js && node --test tests/sse-reducer.test.js",
+    "check": "node --check extension.js && node --check lib/config.js && node --check lib/diagnostics.js && node --check lib/utils.js && node --check lib/kun-client.js && node --check lib/workspace-service.js && node --check media/js/utils.js && node --check media/js/markdown.js && node --check media/js/render.js && node --check media/js/events.js && node --check media/js/main.js",
+    "test": "node --test tests/markdown.test.js && node --test tests/workspace.test.js && node --test tests/sse-reducer.test.js && node --test tests/diagnostics.test.js",
     "package": "npx @vscode/vsce package --no-dependencies"
-  },
-  "files": [
-    "extension.js",
-    "lib/",
-    "media/",
-    "CHANGELOG.md",
-    "LICENSE",
-    "README.md"
-  ]
+  }
 }

@@ -2,6 +2,7 @@ const path = require('path')
 const vscode = require('vscode')
 
 const cfg = require('./lib/config')
+const diag = require('./lib/diagnostics')
 const utils = require('./lib/utils')
 const { KunApiClient, KunSseClient } = require('./lib/kun-client')
 const ws = require('./lib/workspace-service')
@@ -28,6 +29,22 @@ class KunChatProvider {
     this.refreshTimer = undefined
     this.refreshing = false
     this.lastThreads = []
+    this.diagnosticEvents = []
+    this.diagnosticSeq = 0
+    this.diagnosticRuntime = {
+      connected: false,
+      checkedAt: undefined,
+      threadCount: 0,
+      error: undefined
+    }
+    this.diagnosticSse = {
+      connected: false,
+      state: 'idle',
+      threadId: undefined,
+      sinceSeq: 0,
+      updatedAt: undefined,
+      error: undefined
+    }
   }
 
   // ── config / client helpers ──────────────────────────────────────────────
@@ -71,6 +88,99 @@ class KunChatProvider {
     void this.view?.webview.postMessage({ type, ...payload })
   }
 
+  _recordDiagnostic(input, options = {}) {
+    const event = diag.makeDiagnosticEvent(input, ++this.diagnosticSeq)
+    this.diagnosticEvents = diag.appendEvent(this.diagnosticEvents, event)
+    if (options.post !== false) this._postDiagnostics()
+    return event
+  }
+
+  _postDiagnostics() {
+    this._post('diagnostics', { diagnostics: this._diagnosticsSnapshot() })
+  }
+
+  _diagnosticsSnapshot() {
+    const c = this._readConfig()
+    const workspace = this._workspacePath()
+    const planWorkspace = this._planWorkspace()
+    const snapshot = {
+      generatedAt: new Date().toISOString(),
+      runtime: {
+        ...this.diagnosticRuntime,
+        baseUrl: c.baseUrl,
+        hasRuntimeToken: Boolean(c.runtimeToken),
+        includeArchived: c.includeArchived,
+        checkedAt: this.diagnosticRuntime.checkedAt
+      },
+      sse: { ...this.diagnosticSse },
+      workspace: {
+        resolved: workspace,
+        currentThreadWorkspace: this.currentThreadWorkspace,
+        planWorkspace,
+        pendingFiles: this.pendingFiles.length,
+        plans: this.currentPlans.length
+      },
+      current: {
+        threadId: this.currentThreadId,
+        turnId: this.currentTurnId,
+        hasGoal: Boolean(this.currentGoal || this.pendingGoalObjective)
+      },
+      events: this.diagnosticEvents
+    }
+    return { ...snapshot, summary: diag.summarizeDiagnostics(snapshot) }
+  }
+
+  _updateRuntimeDiagnostics(threadResult, infoResult, silent) {
+    const connected = threadResult.status === 'fulfilled'
+    const wasConnected = this.diagnosticRuntime.connected
+    const error = connected ? undefined : diag.classifyError(threadResult.reason)
+    this.diagnosticRuntime = {
+      connected,
+      checkedAt: new Date().toISOString(),
+      threadCount: connected ? (threadResult.value?.threads || []).length : this.lastThreads.length,
+      infoOk: infoResult.status === 'fulfilled',
+      error
+    }
+    if (connected && !wasConnected) {
+      this._recordDiagnostic({
+        level: 'info',
+        source: 'runtime',
+        action: 'connected',
+        category: 'runtime',
+        message: 'Kun runtime is reachable.',
+        detail: { threadCount: this.diagnosticRuntime.threadCount }
+      }, { post: false })
+    } else if (!connected && (!silent || wasConnected)) {
+      this._recordDiagnostic({
+        source: 'runtime',
+        action: 'refresh_failed',
+        error: threadResult.reason
+      }, { post: false })
+    }
+  }
+
+  _updateSseDiagnostics(threadId, status) {
+    const previousState = this.diagnosticSse.state
+    this.diagnosticSse = {
+      connected: Boolean(status.connected),
+      state: status.state || (status.connected ? 'connected' : 'reconnecting'),
+      threadId,
+      sinceSeq: this.latestSeqByThread.get(threadId) ?? 0,
+      updatedAt: new Date().toISOString(),
+      error: status.error ? diag.classifyError({ message: status.error, source: 'sse' }) : undefined
+    }
+    if (previousState !== this.diagnosticSse.state || status.error) {
+      this._recordDiagnostic({
+        level: status.error ? 'warning' : 'info',
+        source: 'sse',
+        action: this.diagnosticSse.state,
+        category: status.error ? 'sse' : 'state',
+        message: status.error || 'SSE state changed to ' + this.diagnosticSse.state + '.',
+        detail: { threadId, sinceSeq: this.diagnosticSse.sinceSeq }
+      }, { post: false })
+    }
+  }
+
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   resolveWebviewView(webviewView) {
@@ -98,8 +208,10 @@ class KunChatProvider {
   // ── message dispatch ─────────────────────────────────────────────────────
 
   async _handleMessage(message) {
+    let messageType = 'unknown'
     try {
       const m = message || {}
+      messageType = String(m.type || 'unknown')
       if (m.type === 'ready' || m.type === 'refresh') {
         await this.refresh()
         await this._refreshCurrentContext()
@@ -139,9 +251,18 @@ class KunChatProvider {
         await this._openPlan(String(m.relativePath || ''))
       } else if (m.type === 'openSettings') {
         await vscode.commands.executeCommand('workbench.action.openSettings', 'kunBridge')
+      } else if (m.type === 'requestDiagnostics') {
+        this._postDiagnostics()
       }
     } catch (error) {
-      this._post('error', { message: utils.toErrorMessage(error) })
+      const classified = diag.classifyError(error)
+      this._recordDiagnostic({
+        source: 'webview',
+        action: messageType + '_failed',
+        error
+      }, { post: false })
+      this._post('error', { message: classified.message, error: classified })
+      this._postDiagnostics()
     }
   }
 
@@ -162,6 +283,7 @@ class KunChatProvider {
           ? threadResult.value?.threads ?? []
           : this.lastThreads
       if (threadResult.status === 'fulfilled') this.lastThreads = threads
+      this._updateRuntimeDiagnostics(threadResult, infoResult, silent)
       this._post('runtime', {
         connected: threadResult.status === 'fulfilled',
         info: infoResult.status === 'fulfilled' ? infoResult.value : undefined,
@@ -173,6 +295,7 @@ class KunChatProvider {
             ? utils.toErrorMessage(threadResult.reason)
             : undefined
       })
+      this._postDiagnostics()
     } finally {
       if (!silent) this._post('busy', { value: false })
       this.refreshing = false
@@ -232,6 +355,18 @@ class KunChatProvider {
       this.currentGoal = thread.goal || null
       this.latestSeqByThread.set(threadId, Number(thread.latestSeq || 0))
       await this._refreshPlans()
+      this._recordDiagnostic({
+        level: 'info',
+        source: 'thread',
+        action: 'selected',
+        category: 'state',
+        message: 'Selected thread ' + threadId + '.',
+        detail: {
+          title: thread.title || '',
+          workspace: thread.workspace || '',
+          latestSeq: Number(thread.latestSeq || 0)
+        }
+      }, { post: false })
       this._post('thread', { thread })
       this._postGoalState()
       this._postPlanState()
@@ -515,7 +650,25 @@ class KunChatProvider {
 
   async _refreshPlans() {
     const workspace = this._planWorkspace()
-    this.currentPlans = workspace ? await ws.listGuiPlans(workspace) : []
+    try {
+      this.currentPlans = workspace ? await ws.listGuiPlans(workspace) : []
+      this._recordDiagnostic({
+        level: 'info',
+        source: 'workspace',
+        action: 'plans_scanned',
+        category: 'workspace',
+        message: 'Scanned GUI plans.',
+        detail: { workspace, count: this.currentPlans.length }
+      }, { post: false })
+    } catch (error) {
+      this.currentPlans = []
+      this._recordDiagnostic({
+        source: 'workspace',
+        action: 'plans_failed',
+        error,
+        detail: { workspace }
+      }, { post: false })
+    }
   }
 
   _postPlanState() {
@@ -594,7 +747,11 @@ class KunChatProvider {
     const client = this._apiClient()
     this._sse = new KunSseClient(client, {
       getLatestSeq: (tid) => this.latestSeqByThread.get(tid) ?? 0,
-      onStatus: (status) => this._post('sseStatus', status),
+      onStatus: (status) => {
+        this._updateSseDiagnostics(threadId, status)
+        this._post('sseStatus', status)
+        this._postDiagnostics()
+      },
       onEvent: (block) => this._handleSseBlock(block),
       reconnectDelay: () => 1500
     })
@@ -663,12 +820,55 @@ class KunChatProvider {
       this._postGoalState()
     }
 
+    if (payload && typeof payload === 'object') {
+      this._recordRuntimeEventDiagnostic(eventName, payload)
+    }
+
     this._post('runtimeEvent', { eventName, payload })
+  }
+
+  _recordRuntimeEventDiagnostic(eventName, payload) {
+    if (!payload?.kind) return
+    const interesting = [
+      'turn_started',
+      'turn_completed',
+      'turn_failed',
+      'turn_aborted',
+      'error',
+      'approval_requested',
+      'goal_updated',
+      'goal_cleared'
+    ]
+    if (!interesting.includes(payload.kind)) return
+    const failed = payload.kind === 'turn_failed' || payload.kind === 'error'
+    this._recordDiagnostic({
+      level: failed ? 'error' : 'info',
+      source: 'runtime',
+      action: payload.kind,
+      category: failed ? 'runtime' : 'event',
+      message: payload.message || payload.status || payload.kind,
+      detail: {
+        eventName,
+        threadId: payload.threadId,
+        turnId: payload.turnId,
+        seq: payload.seq,
+        approvalId: payload.approvalId,
+        toolName: payload.toolName
+      }
+    }, { post: false })
   }
 
   _stopSse() {
     if (this._sse) this._sse.stop()
     this._sse = undefined
+    this.diagnosticSse = {
+      connected: false,
+      state: 'idle',
+      threadId: undefined,
+      sinceSeq: 0,
+      updatedAt: new Date().toISOString(),
+      error: undefined
+    }
   }
 
   async _refreshAfterTurn() {

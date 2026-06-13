@@ -12,6 +12,7 @@ Default runtime URL: http://127.0.0.1:8899
 - Refreshes the thread list while the DEEPSEEK view is visible, so new DeepSeek GUI conversations appear without restarting VS Code.
 - Reconnects the selected thread event stream when Kun closes the SSE connection, resuming from the latest seen sequence.
 - Keeps the previous task list visible during silent refresh failures instead of clearing it on transient disconnects.
+- Provides a Diagnostics view for runtime reachability, SSE state, workspace/plan scanning, classified errors, and recent extension events.
 - Shows the selected thread Goal with Kun's trusted status, token usage, budget, and elapsed time when available.
 - Scans `.kunsdd/plan/*.md` and legacy `.deepseekgui/plan/*.md` in the selected thread workspace and opens plan chips directly in VS Code.
 - Sends new messages to the selected Kun thread.
@@ -27,6 +28,10 @@ Default runtime URL: http://127.0.0.1:8899
 - `Plan`: sends the next turn with Kun `mode: plan`.
 - `Goal`: opens an input box to set or clear the thread goal. The goal is persistent and is not overwritten by normal messages.
 - Plan chips: appear after Kun writes GUI plan files for the selected workspace. Click a chip to open the Markdown plan in VS Code.
+
+## Diagnostics
+
+Use the `i` button in the DEEPSEEK header to open Diagnostics. It shows the current Kun base URL, runtime connection status, SSE stream state, active workspace, plan count, pending file count, and recent categorized events. Runtime tokens and authorization-like fields are redacted from diagnostic event details.
 
 ## Run In Development
 
